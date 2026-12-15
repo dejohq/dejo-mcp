@@ -219,6 +219,22 @@ def test_a_marked_payment_runs_once_and_a_retry_does_not_pay_again(
     assert ORDERS["placed"] == placed + 1, "a retry paid a second time"
 
 
+def test_the_same_marked_press_on_another_page_runs(
+    browser: Browser, store: DejoStore, demo_server: str
+) -> None:
+    """13 Nov: Search Console's "Request indexing" for URL B was refused as "already ran",
+    because it had run for URL A. Another page is another job."""
+    placed = ORDERS["placed"]
+    runner = runner_for(browser, store, "pay for the order")
+    first = run(runner, f'go {demo_server}/shop?order=a\nclick! button "Pay now"')
+    assert first.ok, first.text()
+
+    second = run(runner, f'go {demo_server}/shop?order=b\nclick! button "Pay now"')
+
+    assert second.ok, second.text()
+    assert ORDERS["placed"] == placed + 2
+
+
 def test_a_search_form_is_not_risky_even_when_its_button_says_submit(
     browser: Browser, store: DejoStore, demo_server: str
 ) -> None:
@@ -708,6 +724,19 @@ def test_a_read_of_the_whole_page_is_refused(
     assert "whole page" in outcome.reason
 
 
+def test_a_short_json_page_is_read_whole(
+    browser: Browser, store: DejoStore, demo_server: str
+) -> None:
+    """18 Nov and 8 Dec: pypistats' 102-character JSON page was refused as "the whole page",
+    though the page is nothing but the answer."""
+    outcome = run(
+        runner_for(browser, store, "the download counts"),
+        f'go {demo_server}/downloads.json\nread css "body" as counts',
+    )
+    assert outcome.ok and outcome.saved is not None, outcome.text()
+    assert '"last_week":83' in outcome.answers["counts"]
+
+
 def test_a_saved_read_says_what_replays_will_answer_and_can_be_replaced(
     browser: Browser, store: DejoStore, demo_server: str
 ) -> None:
@@ -1038,6 +1067,22 @@ def test_wait_waits_for_what_is_not_there_yet(
     )
     assert outcome.ok, outcome.text()
     assert outcome.answers == {"first": "Developer tools"}
+
+
+def test_wait_text_finds_the_visible_copy_after_a_hidden_one(
+    browser: Browser, store: DejoStore, demo_server: str
+) -> None:
+    """PageSpeed and Search Console, 13 Nov: `wait text "Total Blocking Time"` timed out with
+    the words on screen, because a hidden copy (the other tab's report) came first."""
+    runner = runner_for(browser, store, "the blocking time")
+    assert run(runner, f"go {demo_server}/").ok
+    browser.page.set_content("""
+      <div hidden><h2>Total Blocking Time</h2></div>
+      <main><h2>Total Blocking Time</h2><p id="tbt">130 ms</p></main>
+    """)
+    outcome = run(runner, 'wait text "Total Blocking Time"\nread css "#tbt" as tbt')
+    assert outcome.ok, outcome.text()
+    assert outcome.answers == {"tbt": "130 ms"}
 
 
 # ------------------------------------------------------------------- one long text

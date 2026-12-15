@@ -142,3 +142,26 @@ def test_words_asked_in_place_of_the_trails_subject_are_another_job(asked, saved
 def test_a_rewording_puts_nothing_in_place_of_the_subject(asked, saved):
     *_, instead = changed_values(asked, saved, SITE)
     assert instead == []
+
+
+@pytest.mark.parametrize(
+    ("asked", "saved", "pair"),
+    [
+        # Search Console, 13 Nov: "/use-cases" was split into "use" and "cases".
+        (
+            "inspect https://dejo.run/use-cases in search console",
+            "inspect https://dejo.run/tools in search console",
+            ("https://dejo.run/tools", "https://dejo.run/use-cases"),
+        ),
+        ("open /terms.", "open /pricing", ("/pricing", "/terms")),
+        (
+            "stars of github.com/a/b-c",
+            "stars of github.com/x/y",
+            ("github.com/x/y", "github.com/a/b-c"),
+        ),
+    ],
+)
+def test_a_typed_address_is_one_value(asked, saved, pair):
+    values, unpaired, instead = changed_values(asked, saved, SITE)
+    assert values == [pair]
+    assert unpaired == [] and instead == []

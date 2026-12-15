@@ -24,6 +24,7 @@ Two deliberate choices worth knowing about:
 from __future__ import annotations
 
 import copy
+import re
 from datetime import UTC, datetime, timedelta
 from difflib import SequenceMatcher
 from pathlib import Path
@@ -1086,6 +1087,13 @@ def swapped_subject(
     return (dropped.pop(), added.pop())
 
 
+# A typed address: a URL, or a path such as /use-cases or dejo.run/tools.
+_ADDRESS = re.compile(r"://|^/\w|\w/\w")
+
+# Punctuation a sentence puts around an address, which is not part of it.
+_AROUND_AN_ADDRESS = ".,;:!?()[]\"'"
+
+
 def changed_values(
     wanted: str, candidate: str, domain: str | None = None
 ) -> tuple[list[tuple[str, str]], list[str], list[str]]:
@@ -1136,10 +1144,18 @@ def _a_value(was: str, now: str) -> bool:
 
 
 def _in_order(text: str, domain: str | None) -> list[str]:
-    """The meaningful words of a task, in the order and the case they were said."""
+    """The meaningful words of a task, in the order and the case they were said. An address
+    stays one word: split, `/use-cases` was "use" and "cases" against the saved "tools", two
+    words for one, so the replay could not aim at it (Search Console, 13 Nov)."""
     dropped = COMMON_WORDS | _site_words(domain)
-    words = "".join(character if character.isalnum() else " " for character in text)
-    return [word for word in words.split() if word.lower() not in dropped]
+    kept: list[str] = []
+    for said in text.split():
+        if _ADDRESS.search(said):
+            kept.append(said.strip(_AROUND_AN_ADDRESS))
+            continue
+        words = "".join(character if character.isalnum() else " " for character in said)
+        kept += [word for word in words.split() if word.lower() not in dropped]
+    return kept
 
 
 def _overlap(wanted: str, candidate: str, domain: str | None = None) -> float:

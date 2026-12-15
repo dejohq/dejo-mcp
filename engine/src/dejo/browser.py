@@ -2471,14 +2471,19 @@ class Browser:
         except PlaywrightError:
             return None
 
-    def describe(self, element: Element) -> Element:
+    def describe(self, element: Element, *, shown: bool = False) -> Element:
         """Fill in the durable descriptors for one element, by reading the page.
 
         Done here rather than during `snapshot` because it costs a round trip each, and
         only the elements actually acted on ever need them. A ref is good for one snapshot;
         these are what get written down.
+
+        `shown=True` describes the first match that is on screen, not the first in the page:
+        a saved `wait text "..."` was written down as the hidden copy of those words that a
+        page kept earlier (another tab's report), and then waited on it for ever.
         """
-        described = self._describe_locator(self.locate(element))
+        target = self.locate(element, one=not shown)
+        described = self._describe_locator(target.filter(visible=True).first if shown else target)
         if not described:
             return element
 

@@ -584,11 +584,14 @@ def _shaped(verb: str, reader: _Words, number: int, body: str, reason: str) -> A
                 )
             return Action(number, body, "wait", None, word, reason=reason)
         if ":" in word and word.split(":", 1)[0] in waits.WAITS:
+            # The rest of the line is the subject: `wait text:Belt Sander` waits for both
+            # words, as written. Seen 13 Nov: it failed with "did not expect 'Sander'".
+            subject = " ".join(reader.rest())
             try:
-                waits.parse(word)
+                waits.parse(subject)
             except ValueError as wrong:
                 raise ProgramError(number, str(wrong)) from None
-            return Action(number, body, "wait_for", None, reader.take(), reason=reason)
+            return Action(number, body, "wait_for", None, subject, reason=reason)
         return Action(number, body, "wait_for", reader.target(), reason=reason)
 
     if verb == "dialog":

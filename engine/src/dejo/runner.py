@@ -147,6 +147,10 @@ LONGEST_ANSWER = 2_000
 JS_RESULT_LIMIT = 2_000
 WHOLE_PAGE = frozenset({"body", "html", ":root"})
 
+# Pages that are a document of their own, not a web page: the browser shows them as one block
+# of text, so the whole page is the answer when it is short.
+PLAIN_DOCUMENTS = frozenset({"application/json", "text/plain", "text/csv"})
+
 # How many pages of a task are asked who is signed in (see `identity`). The account shows in
 # a site's header from the first page after signing in; a task's later pages are often a
 # form or a document with no header at all, and asking those costs time for nothing.
@@ -329,7 +333,8 @@ class Runner:
         self._view: pageview.View | None = None
         self._token = ""
         self._controls: dict[str, Element] = {}
-        self._risky_ran: dict[str, datetime] = {}
+        # Keyed on the line and a page it ran on: before the press, and where it led.
+        self._risky_ran: dict[tuple[str, str], datetime] = {}
         self._last_failure: tuple[str, str] | None = None
         self._last_entry: TraceEntry | None = None
         """The trace entry the latest action wrote, which an `expect` line right after it
@@ -599,7 +604,7 @@ class Runner:
         if step.action == "goto" and value:
             value = urljoin(self.browser.page.url, value)
         if step.action == "wait_for" and element is not None:
-            value, element = f"element:{self._css_of(element)}", None
+            value, element = f"element:{self._css_of(element, shown=True)}", None
         if step.action == "restart_trail":
             self._start_over()
         if element is not None and not step.risky:
@@ -633,7 +638,11 @@ class Runner:
                 self._changed_by_code.append(_short(step))
             self._put_the_title_back(title, out)
         if step.risky:
-            self._risky_ran[step.text] = datetime.now(UTC)
+            # Both pages: a resend comes from the page the press led to, and the same line on
+            # another page is another job. Seen 13 Nov: "Request indexing" for URL B was
+            # refused because it had run for URL A.
+            for page in {was, self.browser.page.url}:
+                self._risky_ran[(step.text, page)] = datetime.now(UTC)
             out.after_sending.append(_after_sending(step, did))
         spec = actions.spec_for(step.action)
         if spec.not_kept:
@@ -734,7 +743,12 @@ class Runner:
         try:
             if found is None:
                 raise PlaywrightError("not a target this page can be asked for")
-            found.first.wait_for(state="visible", timeout=waits.DEFAULT_WAIT_MS)
+            # Any visible match, not the first: a hidden copy earlier in the page (another
+            # tab's report, a dialog template) made `wait text "..."` time out on words that
+            # were on screen (PageSpeed and Search Console, 13 Nov).
+            found.filter(visible=True).first.wait_for(
+                state="visible", timeout=waits.DEFAULT_WAIT_MS
+            )
         except PlaywrightError:
             raise _Stopped(
                 f"waited {waits.DEFAULT_WAIT_MS // 1000} s for {_target_words(target)} and it "
@@ -796,6 +810,15 @@ class Runner:
             )
         self._signed_in_as = step.value
 
+    def _page_is_the_answer(self, answer: Any) -> bool:
+        """A short page that is not a web page at all, such as an API's JSON or a text file:
+        there is nothing around the answer to leave out. Seen 18 Nov and 8 Dec: pypistats'
+        102-character JSON was refused as "the whole page"."""
+        if len(str(answer)) > LONGEST_ANSWER:
+            return False
+        kind = self.browser.page.evaluate("document.contentType") or ""
+        return kind.split(";")[0].strip().lower() in PLAIN_DOCUMENTS
+
     def _expect(self, step: Expect, before: language.Step | None) -> None:
         if step.kind == SIGNED_IN_AS:
             self._expect_signed_in(step)
@@ -826,8 +849,10 @@ class Runner:
                 "the read found nothing there",
                 "the value may sit in another element; look at the page below",
             )
-        if step.kind not in _MANY_READS | _DOCUMENT_READS and _whole_page(
-            element, answer, part=step.kind
+        if (
+            step.kind not in _MANY_READS | _DOCUMENT_READS
+            and _whole_page(element, answer, part=step.kind)
+            and not self._page_is_the_answer(answer)
         ):
             if self.session.trace:
                 self.session.trace.pop()
@@ -1169,10 +1194,10 @@ class Runner:
             yield replace(base, include_hidden=True)
             yield replace(loose, include_hidden=True)
 
-    def _css_of(self, element: Element) -> str:
+    def _css_of(self, element: Element, *, shown: bool = False) -> str:
         if element.selector:
             return element.selector
-        return self.browser.describe(element).css
+        return self.browser.describe(element, shown=shown).css
 
     def _postcondition(self, step: Expect) -> Postcondition:
         if step.kind in ("url_contains", "text_present", "text_gone"):
@@ -1211,7 +1236,7 @@ class Runner:
             )
 
     def _refuse_a_repeat(self, step: Action) -> None:
-        ran = self._risky_ran.get(step.text)
+        ran = self._risky_ran.get((step.text, self.browser.page.url))
         if ran is not None and datetime.now(UTC) - ran < RISKY_MEMORY:
             raise _Stopped(
                 f"this already ran at {ran.astimezone().strftime('%H:%M')}, and it is marked "
