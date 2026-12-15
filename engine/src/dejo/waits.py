@@ -174,7 +174,9 @@ def _wait_element(page: Page, subject: str, timeout_ms: int) -> None:
     # "visible" and not "attached": attached only means the element exists in the page,
     # which can be true while it is still animating in and cannot yet be clicked.
     began = time.monotonic()
-    found = page.locator(subject).first
+    # Any visible match: a saved `wait text "..."` becomes a CSS wait, and a hidden copy
+    # earlier in the page (another tab, a template) made it wait on what never shows.
+    found = page.locator(subject).filter(visible=True).first
     found.wait_for(state="visible", timeout=timeout_ms)
 
     # An iframe is on screen long before anything is in it. Found on Google's file picker:
@@ -203,7 +205,9 @@ def _wait_text(page: Page, subject: str, timeout_ms: int) -> None:
     found = page.get_by_text(words[0])
     for other in words[1:]:
         found = found.or_(page.get_by_text(other))
-    found.first.wait_for(state="visible", timeout=timeout_ms)
+    # Any VISIBLE match: pages keep hidden copies of words (another tab's report, a dialog
+    # template) earlier in the document, and waiting on the first match waited on those.
+    found.filter(visible=True).first.wait_for(state="visible", timeout=timeout_ms)
 
 
 def _wait_url(page: Page, subject: str, timeout_ms: int) -> None:

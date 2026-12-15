@@ -132,6 +132,24 @@ def test_wait_for_url(browser: Browser, demo_server: str) -> None:
     do(browser, "wait_for", value="url:/")
 
 
+def test_wait_for_text_finds_a_visible_copy_after_a_hidden_one(browser: Browser) -> None:
+    """The live bug (13 Nov, PageSpeed and Search Console): the words were on screen, but the
+    page also held a hidden copy earlier in the document (the other tab's report, a dialog's
+    template). Waiting on the FIRST match waited for that hidden copy to appear, and timed out."""
+    browser.page.set_content("""
+      <div hidden><h2>Total Blocking Time</h2></div>
+      <div><h2>Total Blocking Time</h2></div>
+    """)
+    waits.wait_for("text:Total Blocking Time", page=browser.page, timeout_ms=1000)
+    waits.wait_for("text:Never shown|Total Blocking Time", page=browser.page, timeout_ms=1000)
+
+
+def test_wait_for_text_still_ignores_text_that_is_only_hidden(browser: Browser) -> None:
+    browser.page.set_content("<div hidden>Indexing requested</div>")
+    with pytest.raises(waits.WaitedTooLong):
+        waits.wait_for("text:Indexing requested", page=browser.page, timeout_ms=300)
+
+
 def test_waiting_too_long_says_what_never_happened(browser: Browser) -> None:
     browser.page.set_content(LATE)
     with pytest.raises(waits.WaitedTooLong) as raised:

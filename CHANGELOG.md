@@ -2,6 +2,25 @@
 
 Every release of `dejo` and `dejo-mcp`. The two are released together with the same version.
 
+## 0.5.2 — 2026-12-15
+
+Bugs found by using Dejo every day on real sites (Search Console, PageSpeed, pypistats).
+
+- **`wait text "..."` sees words that are on screen.** A page that also kept a hidden copy of
+  the same words earlier in its document (another tab's report, a dialog template) made the
+  wait time out, and a saved wait was written down as that hidden copy. Waits now look for any
+  visible match, and a saved wait describes the copy that was shown.
+- **A typed address is one value.** A task saved for `https://dejo.run/tools` and asked again
+  for `https://dejo.run/use-cases` now replays aimed at the new address. Before, the hyphen
+  split it into two words and the replay stopped with "no place for it".
+- **The same `click!` on another page runs.** A marked step is still never run twice on the
+  same page within 15 minutes, but the same button for another item (Search Console's
+  "Request indexing" for a second URL) is another job and runs.
+- **A short JSON or text page can be read whole.** An API answer such as pypistats' download
+  counts is the page itself, so `read e1` saves it instead of refusing it as "the whole page".
+- **`wait text:Belt Sander` waits for both words.** The rest of the line is what to wait for;
+  before, the second word was an error unless the words were quoted.
+
 ## 0.5.1 — 2026-11-10
 
 - **Opposite deeds are never the same task.** Open and close, track and cancel, approve and

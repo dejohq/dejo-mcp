@@ -425,6 +425,16 @@ def publish_guide() -> Response:
     return Response(body, media_type="text/plain")
 
 
+@app.get("/downloads.json")
+def downloads_json() -> Response:
+    """A short JSON answer as its own page, the way pypistats.org serves download counts:
+    the page is the answer, so reading all of it is right."""
+    return Response(
+        '{"data":{"last_day":9,"last_month":675,"last_week":83},"package":"dejo-mcp"}',
+        media_type="application/json",
+    )
+
+
 @app.get("/spa", response_class=HTMLResponse)
 @app.get("/spa/listing", response_class=HTMLResponse)
 def spa(request: Request) -> HTMLResponse:
