@@ -1,5 +1,7 @@
 # Dejo MCP
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-dejohq-dejo-mcp-4c9df20e/badge.svg)](https://www.tensorblock.co/mcp/servers/github-dejohq-dejo-mcp-4c9df20e)
+
 **A browser your AI agent remembers.**
 
 Dejo gives Claude Code, Codex, Cursor or any MCP client a browser with a memory. Your agent
